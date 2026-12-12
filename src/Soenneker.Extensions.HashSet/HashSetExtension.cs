@@ -53,6 +53,15 @@ public static class HashSetExtension
         }
 
         // Pre-grow if we can get a count without enumerating
+        if (items is HashSet<T> other)
+        {
+            set.EnsureCapacity(Math.Max(set.Count, other.Count));
+            foreach (T item in other)
+                set.Add(item);
+
+            return;
+        }
+
         if (items.TryGetNonEnumeratedCount(out int addCount) && addCount > 0)
             set.EnsureCapacity(set.Count + addCount);
 
