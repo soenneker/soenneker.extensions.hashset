@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Runtime.CompilerServices;
 
 namespace Soenneker.Extensions.HashSet;
@@ -24,31 +25,15 @@ public static class HashSetExtension
         if (ReferenceEquals(set, items))
             return;
 
-        // Fast paths first (also lets us avoid enumerator allocations on older runtimes)
         if (items is T[] array)
         {
-            if (array.Length == 0)
-                return;
-
-            set.EnsureCapacity(set.Count + array.Length);
-
-            for (int i = 0; i < array.Length; i++)
-                set.Add(array[i]);
-
+            AddSpan(set, array);
             return;
         }
 
         if (items is List<T> list)
         {
-            int count = list.Count;
-            if (count == 0)
-                return;
-
-            set.EnsureCapacity(set.Count + count);
-
-            for (int i = 0; i < count; i++)
-                set.Add(list[i]);
-
+            AddSpan(set, CollectionsMarshal.AsSpan(list));
             return;
         }
 
@@ -64,6 +49,28 @@ public static class HashSetExtension
 
         if (items.TryGetNonEnumeratedCount(out int addCount) && addCount > 0)
             set.EnsureCapacity(set.Count + addCount);
+
+        foreach (T item in items)
+            set.Add(item);
+    }
+
+    private static void AddSpan<T>(HashSet<T> set, ReadOnlySpan<T> items)
+    {
+        if (items.IsEmpty)
+            return;
+
+        // Delay growth while the batch only repeats entries already in the set.
+        if (items.Length > 1 && items.Length > set.Capacity - set.Count)
+        {
+            if (set.Count != 0)
+            {
+                while (!items.IsEmpty && set.Contains(items[0]))
+                    items = items[1..];
+            }
+
+            if (!items.IsEmpty)
+                set.EnsureCapacity(set.Count + items.Length);
+        }
 
         foreach (T item in items)
             set.Add(item);
