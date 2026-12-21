@@ -47,11 +47,56 @@ public static class HashSetExtension
             return;
         }
 
+        if (items.GetType() == typeof(Queue<T>))
+        {
+            var queue = (Queue<T>)items;
+            AddCounted(set, queue.GetEnumerator(), queue.Count);
+            return;
+        }
+
+        if (items.GetType() == typeof(Stack<T>))
+        {
+            var stack = (Stack<T>)items;
+            AddCounted(set, stack.GetEnumerator(), stack.Count);
+            return;
+        }
+
         if (items.TryGetNonEnumeratedCount(out int addCount) && addCount > 0)
             set.EnsureCapacity(set.Count + addCount);
 
         foreach (T item in items)
             set.Add(item);
+    }
+
+    private static void AddCounted<T, TEnumerator>(HashSet<T> set, TEnumerator enumerator, int remaining)
+        where TEnumerator : struct, IEnumerator<T>
+    {
+        try
+        {
+            if (remaining > set.Capacity - set.Count)
+            {
+                // Ignore an existing prefix before reserving room for new items.
+                while (enumerator.MoveNext())
+                {
+                    if (set.Count == 0 || !set.Contains(enumerator.Current))
+                    {
+                        set.EnsureCapacity(set.Count + remaining);
+                        set.Add(enumerator.Current);
+                        break;
+                    }
+
+                    if (--remaining == 0)
+                        return;
+                }
+            }
+
+            while (enumerator.MoveNext())
+                set.Add(enumerator.Current);
+        }
+        finally
+        {
+            enumerator.Dispose();
+        }
     }
 
     private static void AddSpan<T>(HashSet<T> set, ReadOnlySpan<T> items)
